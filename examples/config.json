@@ -1,0 +1,26 @@
+{
+  "host": "127.0.0.1",
+  "port": 8000,
+  "site_dir": "site",
+  "data_dir": "data",
+  "admin_token_env": "SITEGUARD_ADMIN_TOKEN",
+  "trust_proxy_headers": false,
+  "block_proxy_headers": true,
+  "block_private_ips": false,
+  "rate_limit_per_minute": 60,
+  "vpn_cidrs": [],
+  "vpn_cidr_files": ["data/vpn.txt"],
+  "blocked_user_agents": ["sqlmap", "nikto", "acunetix", "masscan", "nmap"],
+  "blocked_keywords": ["casino", "phishing", "malware", "ransomware"],
+  "blocked_domains": ["bit.ly", "tinyurl.com", "pastebin.com"],
+  "moderation_max_chars": 20000,
+  "allowed_extensions": [
+    ".html", ".htm", ".css", ".txt", ".ico", ".png", ".jpg",
+    ".jpeg", ".gif", ".webp", ".woff", ".woff2", ".json"
+  ],
+  "max_upload_bytes": 5000000,
+  "max_zip_members": 500,
+  "max_compression_ratio": 100,
+  "ban_after_hits": 10,
+  "ban_minutes": 60
+}
