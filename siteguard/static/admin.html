@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SiteGuard admin</title>
+  <link rel="stylesheet" href="/_siteguard/admin.css">
+</head>
+<body>
+  <h1>SiteGuard admin</h1>
+  <p class="note">Set <code>SITEGUARD_ADMIN_TOKEN</code> before starting the server, then paste it below. Nothing is sent except to this same site.</p>
+
+  <label for="token">Admin token</label>
+  <input id="token" type="password" autocomplete="off" size="48" placeholder="token from the environment">
+
+  <h2>Overview</h2>
+  <div class="row">
+    <button id="load-stats" type="button">Load stats</button>
+    <button id="load-bans" type="button">Load blacklist</button>
+    <button id="load-moderation" type="button">Load moderation queue</button>
+    <button id="load-audit" type="button">Load audit log</button>
+    <button id="scan" type="button">Scan site for scripts</button>
+  </div>
+
+  <h2>Manage blacklist</h2>
+  <div class="row">
+    <div><label for="ban-ip">IP address</label><input id="ban-ip" size="18"></div>
+    <div><label for="ban-reason">Reason</label><input id="ban-reason" size="24"></div>
+    <div><label for="ban-minutes">Minutes (blank = permanent)</label><input id="ban-minutes" size="8"></div>
+    <button id="add-ban" type="button">Ban IP</button>
+  </div>
+  <div class="row">
+    <div><label for="unban-ip">IP address to release</label><input id="unban-ip" size="18"></div>
+    <button id="remove-ban" type="button">Unban</button>
+  </div>
+
+  <h2>Moderation</h2>
+  <div class="row">
+    <div><label for="moderation-text">Text to review</label><input id="moderation-text" size="48"></div>
+    <button id="moderate" type="button">Review text</button>
+  </div>
+  <div class="row">
+    <div><label for="moderation-id">Queue item ID</label><input id="moderation-id" size="10"></div>
+    <div><label for="moderation-decision">Decision</label><input id="moderation-decision" value="approve" size="12"></div>
+    <div><label for="moderation-note">Note</label><input id="moderation-note" size="20"></div>
+    <button id="decide" type="button">Decide</button>
+  </div>
+
+  <h2>Import a site ZIP</h2>
+  <div class="row">
+    <div><label for="zip-file">ZIP file (HTML/CSS/images only)</label><input id="zip-file" type="file" accept=".zip"></div>
+    <button id="import-zip" type="button">Import and scan</button>
+  </div>
+
+  <h2>Result</h2>
+  <div id="message" role="status"></div>
+  <pre id="output" aria-live="polite">Ready.</pre>
+  <script src="/_siteguard/admin.js"></script>
+</body>
+</html>

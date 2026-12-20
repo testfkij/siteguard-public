@@ -1,0 +1,148 @@
+"""Automatic script blocker and static-site HTML sanitiser."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from html import escape
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Iterable
+
+from .config import Config
+
+DROPPED_TAGS = {
+    "script", "iframe", "object", "embed", "applet", "meta", "link",
+    "base", "form", "svg", "math", "template", "portal",
+}
+VOID_TAGS = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+    "meta", "param", "source", "track", "wbr",
+}
+EVENT_ATTR = re.compile(r"^on[a-z]+$", re.IGNORECASE)
+DANGEROUS_URI = re.compile(r"^\s*(javascript|vbscript|data):", re.IGNORECASE)
+CODE_PATTERNS = (
+    re.compile(r"\beval\s*\(", re.IGNORECASE),
+    re.compile(r"\bnew\s+Function\s*\(", re.IGNORECASE),
+    re.compile(r"document\.write\s*\(", re.IGNORECASE),
+    re.compile(r"\bon[a-z]+\s*=", re.IGNORECASE),
+    re.compile(r"javascript\s*:", re.IGNORECASE),
+    re.compile(r"\.innerHTML\s*=", re.IGNORECASE),
+    re.compile(r"insertAdjacentHTML\s*\(", re.IGNORECASE),
+)
+
+
+@dataclass
+class ScanResult:
+    html: str
+    findings: list[str] = field(default_factory=list)
+
+
+class _Sanitiser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.findings: list[str] = []
+        self.skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self.skip_depth:
+            if tag not in VOID_TAGS:
+                self.skip_depth += 1
+            return
+        if tag in DROPPED_TAGS:
+            self.findings.append(f"removed <{tag}> element")
+            if tag not in VOID_TAGS:
+                self.skip_depth = 1
+            return
+
+        rendered: list[str] = []
+        for key, value in attrs:
+            if not key or EVENT_ATTR.match(key):
+                self.findings.append(f"removed {key} attribute on <{tag}>")
+                continue
+            if key in ("srcdoc", "style", "formaction"):
+                self.findings.append(f"removed {key} attribute on <{tag}>")
+                continue
+            if value is None:
+                rendered.append(key)
+                continue
+            if DANGEROUS_URI.match(value):
+                if not (tag == "img" and key == "src" and value[:11].lower() == "data:image/"):
+                    self.findings.append(f"removed unsafe {key} URL on <{tag}>")
+                    continue
+            safe_value = escape(value, quote=True)
+            rendered.append(f'{key}="{safe_value}"')
+        suffix = " /" if tag in VOID_TAGS else ""
+        self.parts.append(f"<{tag}{' ' if rendered else ''}{' '.join(rendered)}{suffix}>")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.skip_depth:
+            self.skip_depth -= 1
+            return
+        if tag in DROPPED_TAGS or tag in VOID_TAGS:
+            return
+        self.parts.append(f"</{tag}>")
+
+    def handle_data(self, data: str) -> None:
+        if not self.skip_depth:
+            self.parts.append(escape(data, quote=False))
+
+    def handle_comment(self, data: str) -> None:
+        self.findings.append("removed HTML comment")
+
+    def handle_decl(self, decl: str) -> None:
+        self.findings.append("removed HTML declaration")
+
+
+def sanitize(html_text: str) -> ScanResult:
+    parser = _Sanitiser()
+    try:
+        parser.feed(html_text)
+        parser.close()
+    except Exception as exc:  # malformed markup must never take the server down
+        return ScanResult(escape(html_text, quote=False), [f"sanitiser recovery: {exc}"])
+    return ScanResult("".join(parser.parts), parser.findings)
+
+
+def scan_code(text: str) -> list[str]:
+    return sorted({pattern.pattern for pattern in CODE_PATTERNS if pattern.search(text)})
+
+
+def audit_site(site_dir: str | Path, config: Config) -> list[dict]:
+    """Walk a site workspace and report anything the blocker would act on."""
+    root = Path(site_dir)
+    if not root.is_dir():
+        return []
+    scan_extensions = {".html", ".htm", ".js", ".mjs"}
+    allowed = {item.lower() for item in config.allowed_extensions}
+    report: list[dict] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        if any(part.startswith(".") for part in path.relative_to(root).parts):
+            continue
+        suffix = path.suffix.lower()
+        if suffix not in scan_extensions and suffix not in allowed:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        findings: list[str] = []
+        if suffix in (".html", ".htm"):
+            findings.extend(sanitize(text).findings)
+        elif suffix in (".js", ".mjs"):
+            findings.extend(f"code pattern: {item}" for item in scan_code(text))
+        if findings:
+            report.append(
+                {"path": str(path.relative_to(root)), "findings": findings}
+            )
+    return report
+
+
+def iter_findings(report: Iterable[dict]) -> int:
+    return sum(len(item["findings"]) for item in report)
