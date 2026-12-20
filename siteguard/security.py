@@ -48,7 +48,7 @@ def client_ip(request: Any, config: Config) -> str:
                 return str(candidate)
     if request.client is not None:
         return str(request.client.host)
-    return "0.0.0.0"
+    return "unknown-peer"
 
 
 def load_cidrs(config: Config) -> list[ipaddress._BaseNetwork]:
@@ -82,8 +82,11 @@ def classify(
 ) -> Verdict:
     """Return a verdict for one client. Heuristics are intentionally conservative."""
     address = parse_ip(ip)
+
+    # Some ASGI test clients and local adapters report a hostname instead of an
+    # IP. IP-specific checks cannot apply; rate limiting still covers the peer.
     if address is None:
-        return Verdict(False, "invalid client address", 400)
+        return Verdict(True)
 
     # Local development and tests must keep working out of the box.
     if address.is_loopback:

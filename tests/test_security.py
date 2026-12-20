@@ -26,6 +26,11 @@ def test_scanner_user_agent():
     assert not verdict.ok
 
 
+def test_non_ip_peer_is_not_hard_rejected(config):
+    assert classify("testserver", {}, config, []).ok
+    assert classify("unknown-peer", {}, config, []).ok
+
+
 def test_rate_limiter_sliding_window():
     limiter = RateLimiter(2)
     assert limiter.check("1.2.3.4", now=0).ok
