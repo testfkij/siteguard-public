@@ -26,7 +26,7 @@ No account, no subscription, no data sent anywhere by default: it runs on your m
 
 ## Quickstart
 
-1. Download the ZIP from GitHub (`Code` → `Download ZIP`) and unzip it.
+1. Download `siteguard-kit.zip` from the [latest release](https://github.com/testfkij/siteguard-public/releases/latest), or use `Code` → `Download ZIP` and unzip it.
 2. Install the dependencies:
 
    ```sh
