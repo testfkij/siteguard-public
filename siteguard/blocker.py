@@ -12,15 +12,17 @@ from typing import Iterable
 from .config import Config
 
 DROPPED_TAGS = {
-    "script", "iframe", "object", "embed", "applet", "meta", "link",
-    "base", "form", "svg", "math", "template", "portal",
+    "script", "iframe", "object", "embed", "applet", "base",
+    "form", "svg", "math", "template", "portal",
 }
 VOID_TAGS = {
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
     "meta", "param", "source", "track", "wbr",
 }
+ALLOWED_LINK_RELS = {"stylesheet", "icon"}
 EVENT_ATTR = re.compile(r"^on[a-z]+$", re.IGNORECASE)
 DANGEROUS_URI = re.compile(r"^\s*(javascript|vbscript|data):", re.IGNORECASE)
+EXTERNAL_URI = re.compile(r"^\s*(?:[a-z][a-z0-9+.-]*:)?//", re.IGNORECASE)
 CODE_PATTERNS = (
     re.compile(r"\beval\s*\(", re.IGNORECASE),
     re.compile(r"\bnew\s+Function\s*\(", re.IGNORECASE),
@@ -45,6 +47,28 @@ class _Sanitiser(HTMLParser):
         self.findings: list[str] = []
         self.skip_depth = 0
 
+    def _render_attrs(self, tag: str, attrs: list[tuple[str, str | None]]) -> str:
+        rendered: list[str] = []
+        for key, value in attrs:
+            if not key or EVENT_ATTR.match(key):
+                self.findings.append(f"removed {key} attribute on <{tag}>")
+                continue
+            if key in ("srcdoc", "style", "formaction") or key.lower() == "http-equiv":
+                self.findings.append(f"removed {key} attribute on <{tag}>")
+                continue
+            if value is None:
+                rendered.append(key)
+                continue
+            image_data = (
+                value[:11].lower() == "data:image/"
+                and ((tag == "img" and key == "src") or (tag == "link" and key == "href"))
+            )
+            if DANGEROUS_URI.match(value) and not image_data:
+                self.findings.append(f"removed unsafe {key} URL on <{tag}>")
+                continue
+            rendered.append(f'{key}="{escape(value, quote=True)}"')
+        return (" " + " ".join(rendered)) if rendered else ""
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if self.skip_depth:
             if tag not in VOID_TAGS:
@@ -55,26 +79,18 @@ class _Sanitiser(HTMLParser):
             if tag not in VOID_TAGS:
                 self.skip_depth = 1
             return
-
-        rendered: list[str] = []
-        for key, value in attrs:
-            if not key or EVENT_ATTR.match(key):
-                self.findings.append(f"removed {key} attribute on <{tag}>")
-                continue
-            if key in ("srcdoc", "style", "formaction"):
-                self.findings.append(f"removed {key} attribute on <{tag}>")
-                continue
-            if value is None:
-                rendered.append(key)
-                continue
-            if DANGEROUS_URI.match(value):
-                if not (tag == "img" and key == "src" and value[:11].lower() == "data:image/"):
-                    self.findings.append(f"removed unsafe {key} URL on <{tag}>")
-                    continue
-            safe_value = escape(value, quote=True)
-            rendered.append(f'{key}="{safe_value}"')
+        if tag == "link":
+            attributes = dict(attrs)
+            rel = str(attributes.get("rel", "")).lower()
+            href = str(attributes.get("href", ""))
+            icon_data = rel == "icon" and href[:11].lower() == "data:image/"
+            if rel not in ALLOWED_LINK_RELS or (
+                not icon_data and (not href or EXTERNAL_URI.match(href) or DANGEROUS_URI.match(href))
+            ):
+                self.findings.append("removed external or unsafe <link> element")
+                return
         suffix = " /" if tag in VOID_TAGS else ""
-        self.parts.append(f"<{tag}{' ' if rendered else ''}{' '.join(rendered)}{suffix}>")
+        self.parts.append(f"<{tag}{self._render_attrs(tag, attrs)}{suffix}>")
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.handle_starttag(tag, attrs)
@@ -92,10 +108,14 @@ class _Sanitiser(HTMLParser):
             self.parts.append(escape(data, quote=False))
 
     def handle_comment(self, data: str) -> None:
-        self.findings.append("removed HTML comment")
+        # Comments cannot execute in modern browsers; drop them silently.
+        return
 
     def handle_decl(self, decl: str) -> None:
-        self.findings.append("removed HTML declaration")
+        if decl.lower().startswith("doctype"):
+            self.parts.append(f"<!{decl}>")
+        else:
+            self.findings.append("removed HTML declaration")
 
 
 def sanitize(html_text: str) -> ScanResult:
@@ -138,9 +158,7 @@ def audit_site(site_dir: str | Path, config: Config) -> list[dict]:
         elif suffix in (".js", ".mjs"):
             findings.extend(f"code pattern: {item}" for item in scan_code(text))
         if findings:
-            report.append(
-                {"path": str(path.relative_to(root)), "findings": findings}
-            )
+            report.append({"path": str(path.relative_to(root)), "findings": findings})
     return report
 
 

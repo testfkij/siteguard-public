@@ -19,17 +19,29 @@ def test_strips_scripts_and_inline_handlers():
     assert len(result.findings) >= 4
 
 
-def test_keeps_safe_markup():
-    result = sanitize('<main><h1>Hello &amp; welcome</h1><p>text</p></main>')
+def test_keeps_safe_document_markup():
+    source = (
+        '<!doctype html><html><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width">'
+        '<link rel="stylesheet" href="/style.css"></head>'
+        '<body><h1>Hello &amp; welcome</h1><p>text</p></body></html>'
+    )
+    result = sanitize(source)
+    assert "<!doctype html>" in result.html
+    assert 'href="/style.css"' in result.html
     assert "<h1>Hello &amp; welcome</h1>" in result.html
     assert result.findings == []
 
 
-def test_drops_iframes_and_forms():
-    result = sanitize('<iframe src="/x"></iframe><form action="/x"><input></form>')
+def test_drops_iframes_forms_and_external_css():
+    result = sanitize(
+        '<iframe src="/x"></iframe><form action="/x"><input></form>'
+        '<link rel="stylesheet" href="https://example.com/x.css">'
+    )
     assert "iframe" not in result.html
     assert "<form" not in result.html
-    assert len(result.findings) >= 2
+    assert "example.com" not in result.html
+    assert len(result.findings) >= 3
 
 
 def test_scan_code_finds_dangerous_apis():
