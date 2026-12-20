@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,11 +8,12 @@ version = "0.1.0"
 description = "Downloadable static-site kit with anti-VPN screening, bans, moderation and script blocking"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "testfkij" }]
 dependencies = [
   "fastapi>=0.110,<1",
-  "uvicorn[standard]>=0.29,<1",
+  "uvicorn>=0.29,<1",
   "python-multipart>=0.0.9",
 ]
 
