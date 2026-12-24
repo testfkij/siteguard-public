@@ -14,9 +14,9 @@ from .config import Config
 from .db import Store
 
 PACK_INCLUDES = (
-    "siteguard", "tests", "examples", "README.md", "LICENSE", "SECURITY.md",
-    "CHANGELOG.md", "CONTRIBUTING.md", "requirements.txt", "pyproject.toml",
-    ".github",
+    "siteguard", "tests", "examples", "README.md", "SETUP.md", "LICENSE",
+    "SECURITY.md", "CHANGELOG.md", "CONTRIBUTING.md", "requirements.txt",
+    "pyproject.toml", ".github",
 )
 PACK_EXCLUDED_PARTS = {"__pycache__", ".git", ".venv", "data", ".pytest_cache", ".mypy_cache"}
 
@@ -132,6 +132,14 @@ def cmd_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from .doctor import format_report, run_doctor
+
+    results = run_doctor(_load(args.config))
+    print(format_report(results))
+    return 1 if any(item["status"] == "fail" for item in results) else 0
+
+
 def cmd_update_vpn_list(args: argparse.Namespace) -> int:
     from .vpnlist import DEFAULT_URL, fetch, save
 
@@ -182,6 +190,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     stats = commands.add_parser("stats", help="show ban, moderation and audit counts")
     stats.set_defaults(func=cmd_stats)
+
+    doctor = commands.add_parser("doctor", help="check configuration and deployment readiness")
+    doctor.set_defaults(func=cmd_doctor)
 
     update = commands.add_parser("update-vpn-list", help="download a free public VPN CIDR list")
     update.add_argument("--url", help="override the CIDR list URL")

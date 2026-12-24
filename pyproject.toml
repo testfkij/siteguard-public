@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siteguard-kit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Downloadable static-site kit with anti-VPN screening, bans, moderation and script blocking"
 readme = "README.md"
 requires-python = ">=3.11"

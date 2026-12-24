@@ -8,11 +8,16 @@
   "block_proxy_headers": true,
   "block_private_ips": false,
   "rate_limit_per_minute": 60,
+  "admin_max_failures": 5,
+  "admin_lockout_minutes": 15,
+  "strict_transport_security": false,
+  "audit_retention_days": 90,
   "vpn_cidrs": [],
   "vpn_cidr_files": ["data/vpn.txt"],
   "blocked_user_agents": ["sqlmap", "nikto", "acunetix", "masscan", "nmap"],
   "blocked_keywords": ["casino", "phishing", "malware", "ransomware"],
   "blocked_domains": ["bit.ly", "tinyurl.com", "pastebin.com"],
+  "blocked_patterns": [],
   "moderation_max_chars": 20000,
   "allowed_extensions": [
     ".html", ".htm", ".css", ".txt", ".ico", ".png", ".jpg",
@@ -21,6 +26,8 @@
   "max_upload_bytes": 5000000,
   "max_zip_members": 500,
   "max_compression_ratio": 100,
+  "max_total_extracted_bytes": 40000000,
+  "disallow_hidden_files": true,
   "ban_after_hits": 10,
   "ban_minutes": 60
 }

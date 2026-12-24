@@ -157,7 +157,11 @@ def security_headers(config: Config, admin: bool = False) -> dict[str, str]:
         "Permissions-Policy": "geolocation=(), microphone=(), camera=(), payment=()",
         "Cross-Origin-Opener-Policy": "same-origin",
         "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Permitted-Cross-Domain-Policies": "none",
+        "Origin-Agent-Cluster": "?1",
     }
+    if config.strict_transport_security:
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if admin:
         headers["Cache-Control"] = "no-store"
     return headers

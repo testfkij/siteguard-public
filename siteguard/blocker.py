@@ -13,7 +13,8 @@ from .config import Config
 
 DROPPED_TAGS = {
     "script", "iframe", "object", "embed", "applet", "base",
-    "form", "svg", "math", "template", "portal",
+    "form", "svg", "math", "template", "portal", "style",
+    "noscript", "frame", "frameset", "marquee",
 }
 VOID_TAGS = {
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
@@ -31,6 +32,8 @@ CODE_PATTERNS = (
     re.compile(r"javascript\s*:", re.IGNORECASE),
     re.compile(r"\.innerHTML\s*=", re.IGNORECASE),
     re.compile(r"insertAdjacentHTML\s*\(", re.IGNORECASE),
+    re.compile(r"createElement\s*\(\s*['\"]script['\"]\s*\)", re.IGNORECASE),
+    re.compile(r"@import\b", re.IGNORECASE),
 )
 
 

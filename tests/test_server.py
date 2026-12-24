@@ -81,3 +81,29 @@ def test_admin_ui_has_no_inline_script(client):
     page = client.get("/_siteguard/admin").text
     assert 'src="/_siteguard/admin.js"' in page
     assert "<script>" not in page
+    assert 'id="doctor"' in page
+
+
+def test_doctor_endpoint_and_no_store(client):
+    response = client.get("/_siteguard/api/doctor", headers=ADMIN)
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_admin_token_brute_force_lockout(config, monkeypatch):
+    monkeypatch.setenv("SITEGUARD_TEST_TOKEN", "correct-token")
+    with TestClient(create_app(config)) as test_client:
+        for _ in range(config.admin_max_failures - 1):
+            result = test_client.get(
+                "/_siteguard/api/stats", headers={"X-SiteGuard-Token": "wrong"}
+            )
+            assert result.status_code == 401
+        locked = test_client.get(
+            "/_siteguard/api/stats", headers={"X-SiteGuard-Token": "wrong"}
+        )
+        assert locked.status_code == 429
+        blocked = test_client.get(
+            "/_siteguard/api/stats", headers={"X-SiteGuard-Token": "correct-token"}
+        )
+        assert blocked.status_code == 429

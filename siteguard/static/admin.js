@@ -68,6 +68,7 @@
     bind("load-moderation", async function () { show(await call("/_siteguard/api/moderation")); });
     bind("load-audit", async function () { show(await call("/_siteguard/api/audit?limit=100")); });
     bind("scan", async function () { show(await call("/_siteguard/api/scan", { method: "POST" })); });
+    bind("doctor", async function () { show(await call("/_siteguard/api/doctor")); });
 
     bind("add-ban", async function () {
       var minutes = value("ban-minutes");

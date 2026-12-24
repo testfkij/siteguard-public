@@ -48,3 +48,14 @@ def test_rejects_oversized_archive(tmp_path):
     config = Config(max_upload_bytes=10)
     with pytest.raises(UnsafeArchive):
         import_zip(make_zip({"index.html": "x" * 100}), config, tmp_path / "site")
+
+
+def test_rejects_hidden_and_duplicate_members(tmp_path):
+    with pytest.raises(UnsafeArchive):
+        import_zip(make_zip({".secret": "x"}), Config(), tmp_path / "site")
+    with pytest.raises(UnsafeArchive):
+        import_zip(
+            make_zip({"index.html": "a", "INDEX.HTML": "b"}),
+            Config(),
+            tmp_path / "site",
+        )

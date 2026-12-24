@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import mimetypes
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from . import __version__
 from .blocker import audit_site, sanitize
 from .config import Config
 from .db import Store
+from .doctor import run_doctor
+from .hardening import AdminGuard, prune_audit, prune_expired_bans, validate_config
 from .moderation import Moderator
 from .security import (
     RateLimiter,
@@ -27,11 +30,12 @@ from .security import (
 from .storage import UnsafeArchive, import_zip
 
 STATIC = Path(__file__).parent / "static"
+LOG = logging.getLogger("siteguard")
 
 
-def _json(status: int, body: dict, admin: bool = False) -> JSONResponse:
+def _json(status: int, body: dict, config: Config, admin: bool = False) -> JSONResponse:
     response = JSONResponse(body, status_code=status)
-    for key, value in security_headers(Config(), admin=admin).items():
+    for key, value in security_headers(config, admin=admin).items():
         response.headers[key] = value
     return response
 
@@ -41,34 +45,44 @@ def create_app(config: Config) -> FastAPI:
     site_dir.mkdir(parents=True, exist_ok=True)
     data_dir.mkdir(parents=True, exist_ok=True)
 
+    for problem in validate_config(config):
+        LOG.warning("configuration problem: %s", problem)
+
     store = Store(data_dir / "siteguard.sqlite3")
+    prune_audit(store, config.audit_retention_days)
+    prune_expired_bans(store)
+
     limiter = RateLimiter(config.rate_limit_per_minute)
+    admin_guard = AdminGuard(config.admin_max_failures, config.admin_lockout_minutes)
     moderator = Moderator(config)
     networks = load_cidrs(config)
     allowed = {item.lower() for item in config.allowed_extensions}
 
     app = FastAPI(title="SiteGuard", version=__version__, docs_url=None, redoc_url=None)
 
-    def reject(ip: str, verdict: Verdict, event: str) -> JSONResponse:
+    def is_admin_route(path: str) -> bool:
+        return path.startswith("/_siteguard/admin") or path.startswith("/_siteguard/api")
+
+    def reject(ip: str, verdict: Verdict, event: str, admin: bool = False) -> JSONResponse:
         store.audit(ip, event, verdict.reason)
         store.add_hit(ip, verdict.reason, config.ban_after_hits, config.ban_minutes)
-        return _json(verdict.status, {"error": verdict.reason, "blocked": True})
+        return _json(verdict.status, {"error": verdict.reason, "blocked": True}, config, admin)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
         path = request.url.path
-        admin_route = path.startswith("/_siteguard/admin")
+        admin_route = is_admin_route(path)
         ip = client_ip(request, config)
 
         if not path.startswith("/_siteguard/health"):
             if suspicious_path(path):
-                return reject(ip, Verdict(False, "suspicious request path", 403), "path_blocked")
+                return reject(ip, Verdict(False, "suspicious request path", 403), "path_blocked", admin_route)
             verdict = classify(ip, request.headers, config, networks)
             if not verdict.ok:
-                return reject(ip, verdict, "request_blocked")
+                return reject(ip, verdict, "request_blocked", admin_route)
             verdict = limiter.check(ip)
             if not verdict.ok:
-                return reject(ip, verdict, "rate_limited")
+                return reject(ip, verdict, "rate_limited", admin_route)
 
         response = await call_next(request)
         for key, value in security_headers(config, admin=admin_route).items():
@@ -79,12 +93,24 @@ def create_app(config: Config) -> FastAPI:
         expected = config.admin_token
         if not expected:
             raise HTTPException(503, "admin API disabled: set SITEGUARD_ADMIN_TOKEN")
+        ip = client_ip(request, config)
+        if admin_guard.is_locked(ip):
+            remaining = admin_guard.seconds_remaining(ip)
+            store.audit(ip, "admin_locked", f"{remaining}s remaining")
+            raise HTTPException(429, f"too many failed admin attempts; retry in {remaining}s")
+
         supplied = request.headers.get("x-siteguard-token", "")
         authorization = request.headers.get("authorization", "")
         if authorization.lower().startswith("bearer "):
             supplied = authorization[7:].strip()
         if not hmac.compare_digest(supplied, expected):
+            locked = admin_guard.record_failure(ip)
+            store.audit(ip, "admin_auth_failed", "locked" if locked else "invalid token")
+            store.add_hit(ip, "invalid admin token", config.ban_after_hits, config.ban_minutes)
+            if locked:
+                raise HTTPException(429, "too many failed admin attempts")
             raise HTTPException(401, "invalid admin token")
+        admin_guard.clear(ip)
 
     @app.get("/_siteguard/health")
     def health() -> dict:
@@ -110,6 +136,10 @@ def create_app(config: Config) -> FastAPI:
     @app.get("/_siteguard/api/stats")
     def stats(_: None = Depends(require_admin)) -> dict:
         return store.counts()
+
+    @app.get("/_siteguard/api/doctor")
+    def doctor(_: None = Depends(require_admin)) -> list[dict]:
+        return run_doctor(config)
 
     @app.get("/_siteguard/api/blacklist")
     def list_bans(_: None = Depends(require_admin)) -> list[dict]:

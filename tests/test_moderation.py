@@ -24,3 +24,12 @@ def test_clean_text_is_allowed(config):
     result = Moderator(config).review("Hello, this is a normal page.")
     assert result.verdict == "allow"
     assert result.reasons == []
+
+
+def test_regex_pattern_and_link_flood(config):
+    config.blocked_patterns = [r"\bfree\s+money\b", "[invalid"]
+    moderator = Moderator(config)
+    assert moderator.review("Get FREE MONEY today").verdict == "block"
+    assert moderator.review("safe text").verdict == "allow"
+    flooded = " ".join(f"https://example{i}.com" for i in range(12))
+    assert moderator.review(flooded).verdict == "flag"

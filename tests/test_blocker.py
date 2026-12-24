@@ -44,7 +44,15 @@ def test_drops_iframes_forms_and_external_css():
     assert len(result.findings) >= 3
 
 
+def test_removes_inline_styles_and_noscript():
+    result = sanitize("<style>@import url('/x.css');</style><noscript><b>x</b></noscript>")
+    assert "<style" not in result.html
+    assert "noscript" not in result.html
+    assert len(result.findings) >= 2
+
+
 def test_scan_code_finds_dangerous_apis():
     assert scan_code("var x = eval('1+1');")
     assert scan_code("const f = new Function('return 1');")
+    assert scan_code("const s = document.createElement('script');")
     assert scan_code("const y = 1 + 2;") == []

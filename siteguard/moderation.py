@@ -25,6 +25,13 @@ class Moderator:
         self.keywords = [str(item).lower() for item in config.blocked_keywords if item]
         self.domains = [str(item).lower().lstrip(".") for item in config.blocked_domains if item]
         self.max_chars = int(config.moderation_max_chars)
+        self.patterns: list[re.Pattern[str]] = []
+        for raw in config.blocked_patterns:
+            try:
+                self.patterns.append(re.compile(str(raw), re.IGNORECASE))
+            except re.error:
+                # Invalid patterns are ignored; validate_config reports them.
+                continue
 
     def review(self, text: str) -> Review:
         reasons: list[str] = []
@@ -42,12 +49,22 @@ class Moderator:
                 reasons.append(f"blocked keyword: {word}")
                 verdict = "block"
 
-        for raw_host in URL_HOST.findall(text):
+        hosts = URL_HOST.findall(text)
+        if len(hosts) > 10:
+            reasons.append("excessive number of links")
+            if verdict == "allow":
+                verdict = "flag"
+        for raw_host in hosts:
             host = raw_host.lower().split("@")[-1].split(":")[0].rstrip(".,")
             for blocked in self.domains:
                 if host == blocked or host.endswith("." + blocked):
                     reasons.append(f"blocked link domain: {blocked}")
                     verdict = "block"
+
+        for pattern in self.patterns:
+            if pattern.search(text):
+                reasons.append(f"blocked pattern: {pattern.pattern}")
+                verdict = "block"
 
         redacted = EMAIL.sub("[email]", text)
         if EMAIL.search(text):
